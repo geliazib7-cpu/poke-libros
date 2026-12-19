@@ -266,3 +266,11 @@ button.btn { font-family: inherit; }
 
 /* Libros: no hay modo derecha-a-izquierda */
 .sheet .row:has(.seg[data-key="rtl"]) { display: none; }
+
+/* ---------- Regla de lectura ---------- */
+.ruler { position: absolute; left: 0; right: 0; height: 42px; z-index: 1; pointer-events: none;
+  background: rgba(164, 107, 255, .16); border-top: 2px solid rgba(190, 150, 255, .9); border-bottom: 2px solid rgba(190, 150, 255, .9);
+  mix-blend-mode: multiply; transition: top .05s linear; }
+.ruler[hidden] { display: none; }
+.ruler[data-mode="focus"] { background: transparent; mix-blend-mode: normal; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .55); border-color: rgba(190, 150, 255, .6); }
+#btn-ruler.on { color: var(--accent); }
