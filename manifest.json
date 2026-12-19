@@ -1,7 +1,7 @@
 {
   "name": "Poké Libros",
   "short_name": "Poké Libros",
-  "description": "Lee tus mangas en .cbz, sin internet.",
+  "description": "Lee tus libros en PDF, sin internet.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

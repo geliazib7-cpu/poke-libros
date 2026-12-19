@@ -84,6 +84,7 @@ app.whenReady().then(() => {
     if (typeof root !== 'string') return [];
     return scanRoot(root);
   });
+  ipcMain.handle('app-version', () => app.getVersion());
   ipcMain.handle('is-dir', async (_e, p) => {
     try { return typeof p === 'string' && fs.statSync(p).isDirectory(); } catch (e) { return false; }
   });

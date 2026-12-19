@@ -366,6 +366,7 @@
           };
           if (wanted && wanted.name !== file.name) mismatch = true;
         }
+        try { pdf.destroy(); } catch (e) { /* nada */ }
         if (filePath) meta.path = filePath;
         await saveBook(meta, file);
         known.push(meta);
@@ -429,6 +430,7 @@
             const meta = Object.assign(ex ? Object.assign({}, ex) : {
               id: `${fid}|${f.name}`, folderId: fid, name: f.name, key: cKey(f.name), added: now, upd: now,
             }, { remoteOnly: false, pages: pages.length, size: f.size, path: f.path, cover, covT: cover ? now : 0 });
+            try { pdf.destroy(); } catch (e) { /* nada */ }
             await saveBook(meta, null);
             added++;
           } catch (e) { console.error(e); }
@@ -730,7 +732,7 @@
   }
 
   /* ---------------- Elegir portada entre las páginas del capítulo ---------------- */
-  const CP = { token: 0, urls: [], bookId: null };
+  const CP = { token: 0, urls: [], bookId: null, doc: null };
 
   async function openCoverPicker(bookId) {
     const token = ++CP.token;
@@ -743,7 +745,9 @@
     try {
       const blob = await getBlob(bookId);
       if (!blob) throw new Error('sin archivo');
-      entries = (await loadDoc(blob)).entries.slice(0, 60);
+      const d = await loadDoc(blob);
+      CP.doc = d.pdf;
+      entries = d.entries.slice(0, 60);
     } catch (e) {
       console.error(e);
       closeCoverPicker();
@@ -793,6 +797,8 @@
     $('#covers-grid').textContent = '';
     CP.urls.forEach((u) => URL.revokeObjectURL(u));
     CP.urls = [];
+    try { if (CP.doc) CP.doc.destroy(); } catch (e) { /* nada */ }
+    CP.doc = null;
   }
   $('#covers-close').addEventListener('click', closeCoverPicker);
   $('#covers').querySelector('.sheet-backdrop').addEventListener('click', closeCoverPicker);
@@ -880,6 +886,7 @@
     toast({ band: 'Regla de lectura: franja', focus: 'Regla de lectura: enfoque', off: 'Regla de lectura: apagada' }[settings.ruler]);
     const b = $('#btn-ruler'); if (b) b.classList.toggle('on', settings.ruler !== 'off');
   }
+  if (window.desktop && window.desktop.version) window.desktop.version().then((v) => { const e = $('#app-version'); if (e) e.textContent = `Poké Libros · versión ${v}`; }).catch(() => {});
   window.addEventListener('mousemove', rulerPointer);
   els.stage.addEventListener('scroll', () => { if (R.open && settings.ruler !== 'off') rulerSaveSoon(); }, { passive: true });
   $('#btn-ruler').addEventListener('click', (ev) => { ev.stopPropagation(); rulerCycle(); });

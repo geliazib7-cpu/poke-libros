@@ -274,3 +274,6 @@ button.btn { font-family: inherit; }
 .ruler[hidden] { display: none; }
 .ruler[data-mode="focus"] { background: transparent; mix-blend-mode: normal; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .55); border-color: rgba(190, 150, 255, .6); }
 #btn-ruler.on { color: var(--accent); }
+
+/* Libros: sin cuenta ni sincronización por ahora */
+#acct-row, #login-hint { display: none !important; }

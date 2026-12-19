@@ -67,7 +67,7 @@
   <div class="sheet-backdrop" data-close></div>
   <div class="sheet-body">
     <div class="sheet-head"><b>Configuración</b><button id="set-close" class="icon" aria-label="Cerrar">✕</button></div>
-    <div class="row">
+    <div class="row" id="acct-row">
       <span>Cuenta y sincronización</span>
       <div id="acct-text" class="acct-text"></div>
       <div class="form-actions">
@@ -96,7 +96,7 @@
     <div class="row page-only">
       <span>Dirección (modo página)</span>
       <div class="seg" data-key="rtl">
-        <button type="button" data-val="1">← Manga (der. a izq.)</button>
+        <button type="button" data-val="1">← Derecha a izquierda</button>
         <button type="button" data-val="0">Cómic (izq. a der.) →</button>
       </div>
     </div>
@@ -114,6 +114,7 @@
         <button type="button" data-val="0">No</button>
       </div>
     </div>
+    <div class="row"><span id="app-version" class="hint">Poké Libros</span></div>
   </div>
 </div>
 
