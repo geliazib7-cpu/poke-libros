@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120b22">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Poké Libros</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script>try{var s=JSON.parse(localStorage.getItem('lcbz-settings'));if(s&&s.theme)document.documentElement.dataset.theme=s.theme}catch(e){}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <button id="btn-back" class="icon" aria-label="Volver" hidden>←</button>
+  <h1 id="top-title">Poké Libros</h1>
+  <button id="btn-rename" class="icon" aria-label="Renombrar carpeta" title="Renombrar carpeta" hidden>✎</button>
+  <button id="btn-cover" class="icon" aria-label="Portada de la carpeta" title="Portada de la carpeta" hidden>🖼</button>
+  <button id="btn-scan" class="btn primary" type="button" hidden>📂 Carpeta de libros</button>
+  <button id="btn-new" class="btn primary" type="button">+ Nueva carpeta</button>
+  <label id="btn-import" class="btn primary" for="file-input" hidden>+ Importar PDF</label>
+  <button id="btn-settings" class="icon" aria-label="Configuración" title="Configuración">⚙</button>
+  <input id="file-input" type="file" accept=".pdf,application/pdf" multiple hidden>
+</header>
+
+<main>
+  <p id="status" class="status" hidden></p>
+  <button id="login-hint" class="hint-banner" type="button" hidden>☁ Inicia sesión para ver tus libros y tu avance en todos tus dispositivos</button>
+  <p id="empty" class="empty" hidden></p>
+  <section id="library" class="grid"></section>
+</main>
+
+<input id="cover-input" type="file" accept="image/*" hidden>
+<button id="btn-resume" class="resume" type="button" hidden>
+  <span class="r-main">▶ Reanudar</span>
+  <span id="resume-sub" class="r-sub"></span>
+</button>
+
+<div id="reader" class="reader" hidden>
+  <div id="bar-top" class="bar bar-top">
+    <button id="btn-close" class="icon" aria-label="Cerrar">←</button>
+    <div class="title" id="reader-title"></div>
+    <span id="page-info" class="page-info"></span>
+    <button id="btn-zout" class="icon" aria-label="Alejar" title="Alejar (-)">−</button>
+    <button id="btn-zreset" class="icon zlabel" aria-label="Zoom normal" title="Zoom normal (0)">100%</button>
+    <button id="btn-zin" class="icon" aria-label="Acercar" title="Acercar (+)">＋</button>
+    <button id="btn-full" class="icon" aria-label="Pantalla completa" title="Pantalla completa (F)">⛶</button>
+    <button id="btn-set" class="icon" aria-label="Configuración" title="Configuración">⚙</button>
+  </div>
+  <div id="stage" class="stage fit-height">
+    <img id="page" alt="">
+    <div id="strip" class="strip"></div>
+    <p id="loading" class="loading">Cargando…</p>
+  </div>
+  <div id="bar-bottom" class="bar bar-bottom">
+    <input id="slider" type="range" min="1" max="1" value="1">
+  </div>
+</div>
+
+<div id="settings" class="sheet" hidden>
+  <div class="sheet-backdrop" data-close></div>
+  <div class="sheet-body">
+    <div class="sheet-head"><b>Configuración</b><button id="set-close" class="icon" aria-label="Cerrar">✕</button></div>
+    <div class="row">
+      <span>Cuenta y sincronización</span>
+      <div id="acct-text" class="acct-text"></div>
+      <div class="form-actions">
+        <button id="acct-btn" class="btn" type="button">Iniciar sesión</button>
+        <button id="acct-sync" class="btn" type="button" hidden>↻ Sincronizar ahora</button>
+      </div>
+    </div>
+    <div class="row">
+      <span>Tema</span>
+      <div class="seg" data-key="theme">
+        <button type="button" data-val="dark">🌙 Noche</button>
+        <button type="button" data-val="light">☀️ Día</button>
+      </div>
+    </div>
+    <div class="row">
+      <span>Brillo de la pantalla</span>
+      <div class="slide"><input id="set-bright" type="range" min="20" max="100" step="5" value="100"><output id="set-bright-out">100%</output></div>
+    </div>
+    <div class="row">
+      <span>Modo de lectura</span>
+      <div class="seg" data-key="mode">
+        <button type="button" data-val="page">📄 Página</button>
+        <button type="button" data-val="strip">📜 Tira</button>
+      </div>
+    </div>
+    <div class="row page-only">
+      <span>Dirección (modo página)</span>
+      <div class="seg" data-key="rtl">
+        <button type="button" data-val="1">← Manga (der. a izq.)</button>
+        <button type="button" data-val="0">Cómic (izq. a der.) →</button>
+      </div>
+    </div>
+    <div class="row page-only">
+      <span>Ajuste de la imagen (modo página)</span>
+      <div class="seg" data-key="fit">
+        <button type="button" data-val="height">A la pantalla</button>
+        <button type="button" data-val="width">Al ancho</button>
+      </div>
+    </div>
+    <div class="row">
+      <span>Mantener la pantalla encendida al leer</span>
+      <div class="seg" data-key="awake">
+        <button type="button" data-val="1">Sí</button>
+        <button type="button" data-val="0">No</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="login" class="sheet" hidden>
+  <div class="sheet-backdrop"></div>
+  <div class="sheet-body">
+    <div class="sheet-head"><b>Iniciar sesión</b><button id="login-close" class="icon" type="button" aria-label="Cerrar">✕</button></div>
+    <p class="hint" style="margin-top:0">Entra con tu correo y tus libros, portadas y avance serán los mismos en todos tus dispositivos.</p>
+    <form id="login-form">
+      <input id="login-email" class="field" type="email" autocomplete="email" placeholder="Correo electrónico" required>
+      <input id="login-pass" class="field" type="password" autocomplete="current-password" placeholder="Contraseña (mínimo 6 caracteres)" required minlength="6">
+      <p id="login-msg" class="form-msg" hidden></p>
+      <div class="form-actions">
+        <button class="btn primary" type="submit">Entrar</button>
+        <button id="login-signup" class="btn" type="button">Crear cuenta</button>
+      </div>
+      <button id="login-reset" class="linklike" type="button">Olvidé mi contraseña</button>
+    </form>
+  </div>
+</div>
+
+<div id="covers" class="sheet" hidden>
+  <div class="sheet-backdrop"></div>
+  <div class="sheet-body tall">
+    <div class="sheet-head"><b>Elige la portada</b><button id="covers-close" class="icon" aria-label="Cerrar">✕</button></div>
+    <button id="covers-device" class="btn" type="button">📁 Usar una imagen de mi dispositivo</button>
+    <p class="hint">O toca una página de este capítulo:</p>
+    <div id="covers-grid" class="thumbs"></div>
+  </div>
+</div>
+
+<div id="dim" class="dim"></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="pdf.min.js"></script>
+<script src="firebase-config.js"></script>
+<script src="firebase-bundle.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

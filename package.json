@@ -1,0 +1,68 @@
+{
+  "name": "poke-libros",
+  "productName": "Poké Libros",
+  "version": "1.0.0",
+  "description": "Poké Libros: lector de libros PDF para Windows",
+  "main": "main.js",
+  "author": "Eliazib Garfias",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.eliazib.pokelibros",
+    "productName": "Poké Libros",
+    "files": [
+      "main.js",
+      "preload.js",
+      "scan.js",
+      "index.html",
+      "app.js",
+      "style.css",
+      "firebase-config.js",
+      "firebase-bundle.js",
+      "manifest.json",
+      "icon-192.png",
+      "icon-512.png",
+      "icon.png",
+      "icon.ico",
+      "package.json",
+      "pdf.min.js",
+      "pdf.worker.min.js"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "artifactName": "Poke-Libros-Instalador-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Poke-Libros-Portable-${version}.${ext}"
+    }
+  }
+}
