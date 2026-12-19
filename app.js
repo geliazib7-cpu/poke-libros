@@ -125,7 +125,7 @@
   const lastRead = readJSON('lcbz-last', {});         // { idCarpeta: idLibro }
   const lastT = readJSON('lcbz-lastt', {});           // { idCarpeta: momento }
   const settings = Object.assign(
-    { rtl: false, fit: 'width', mode: 'page', theme: 'dark', bright: 100, awake: true, ruler: 'band' },
+    { rtl: false, fit: 'width', mode: 'page', theme: 'dark', bright: 100, awake: true, ruler: 'band', rulerH: 40 },
     readJSON('lcbz-settings', {})
   );
   const persistProgress = () => { writeJSON('lcbz-progress', progress); writeJSON('lcbz-ptime', ptime); };
@@ -823,7 +823,8 @@
     if (!R.open || mode === 'off' || RL.y === null) { rulerEl.hidden = true; return; }
     rulerEl.hidden = false;
     rulerEl.dataset.mode = mode;
-    const h = rulerEl.offsetHeight || 40;
+    rulerEl.style.height = `${settings.rulerH || 40}px`;
+    const h = settings.rulerH || 40;
     rulerEl.style.top = `${Math.round(RL.y - h / 2)}px`;
   }
   function rulerAnchor() {
@@ -848,12 +849,12 @@
       if (!a) return;
       rulerPos[R.id] = a;
       writeJSON('lcbz-ruler', rulerPos);
-    }, 400);
+    }, 1200); // solo se guarda donde el puntero se queda quieto, no mientras viaja hacia un botón
   }
   function rulerPointer(ev) {
     if (!R.open || settings.ruler === 'off' || !sheet.hidden) return;
-    if (!els.reader.classList.contains('hide-bars') && ev.clientY < 70) return; // sobre la barra de arriba
-    if (ev.clientY > window.innerHeight - 56 && !els.reader.classList.contains('hide-bars')) return; // barra de abajo
+    const bars = !els.reader.classList.contains('hide-bars');
+    if (bars && (ev.clientY < 70 || ev.clientY > window.innerHeight - 56)) { clearTimeout(RL.timer); return; } // sobre las barras: no mover ni guardar
     RL.y = ev.clientY;
     rulerPaint();
     rulerSaveSoon();
@@ -877,6 +878,49 @@
     place();
     if (settings.mode === 'strip') { setTimeout(place, 350); setTimeout(place, 900); }
   }
+  // Mover la franja con las flechas ↑ ↓ (Shift = paso fino). Al llegar al borde, la página se desplaza o pasa a la siguiente.
+  function rulerStep(dir, fine) {
+    if (!R.open || settings.ruler === 'off') return;
+    const st = els.stage, sr = st.getBoundingClientRect();
+    if (RL.y === null) RL.y = sr.top + st.clientHeight * 0.3;
+    const h = settings.rulerH || 40;
+    const step = fine ? 10 : Math.round(h * 0.9);
+    const lowT = sr.top + st.clientHeight * 0.72, highT = sr.top + st.clientHeight * 0.28;
+    const strip = settings.mode === 'strip';
+    let y = RL.y + dir * step;
+    if (dir > 0 && y > lowT) {
+      const need = y - lowT, before = st.scrollTop;
+      st.scrollTop = before + need;
+      const done = st.scrollTop - before;
+      if (done < need - 0.5) {
+        if (!strip) {
+          const r = els.img.getBoundingClientRect();
+          if (RL.y >= r.bottom - h * 0.6 && R.i < R.entries.length - 1) { RL.land = 'top'; go(1); return; }
+        }
+        y = Math.min(y - done, sr.bottom - 6);
+      } else { y -= done; }
+    } else if (dir < 0 && y < highT) {
+      const need = highT - y, before = st.scrollTop;
+      st.scrollTop = before - need;
+      const done = before - st.scrollTop;
+      if (done < need - 0.5) {
+        if (!strip) {
+          const r = els.img.getBoundingClientRect();
+          if (RL.y <= r.top + h * 0.6 && R.i > 0) { RL.land = 'bottom'; go(-1); return; }
+        }
+        y = Math.max(y + done, sr.top + 6);
+      } else { y += done; }
+    }
+    RL.y = Math.max(sr.top + 6, Math.min(sr.bottom - 6, y));
+    rulerPaint();
+    rulerSaveSoon();
+  }
+  function rulerThick(d) {
+    settings.rulerH = Math.max(18, Math.min(120, (settings.rulerH || 40) + d));
+    saveSettings();
+    rulerPaint();
+    toast(`Grosor de la franja: ${settings.rulerH} px`);
+  }
   function rulerCycle() {
     const order = ['band', 'focus', 'off'];
     settings.ruler = order[(order.indexOf(settings.ruler) + 1) % order.length];
@@ -888,6 +932,7 @@
   }
   if (window.desktop && window.desktop.version) window.desktop.version().then((v) => { const e = $('#app-version'); if (e) e.textContent = `Poké Libros · versión ${v}`; }).catch(() => {});
   window.addEventListener('mousemove', rulerPointer);
+  document.addEventListener('mouseleave', () => clearTimeout(RL.timer));
   els.stage.addEventListener('scroll', () => { if (R.open && settings.ruler !== 'off') rulerSaveSoon(); }, { passive: true });
   $('#btn-ruler').addEventListener('click', (ev) => { ev.stopPropagation(); rulerCycle(); });
 
@@ -956,7 +1001,13 @@
       if (token !== R.token) return;
       els.img.onload = () => {
         els.loading.hidden = true;
-        if (R.pendingRuler && R.pendingRuler.i === i) { const a = R.pendingRuler; R.pendingRuler = null; rulerRestore(a); } else { rulerPaint(); }
+        if (RL.land) {
+          const sr = els.stage.getBoundingClientRect();
+          if (RL.land === 'bottom') { els.stage.scrollTop = els.stage.scrollHeight; RL.y = sr.bottom - Math.max(60, els.stage.clientHeight * 0.18); }
+          else { RL.y = sr.top + Math.max(50, els.stage.clientHeight * 0.14); }
+          RL.land = null;
+          rulerPaint(); rulerSaveSoon();
+        } else if (R.pendingRuler && R.pendingRuler.i === i) { const a = R.pendingRuler; R.pendingRuler = null; rulerRestore(a); } else { rulerPaint(); }
       };
       els.img.src = url;
       els.stage.scrollTo(0, 0);
@@ -1173,6 +1224,7 @@
   function closeReader() {
     if (!R.open) return;
     R.open = false;
+    clearTimeout(RL.timer);
     RL.y = null;
     rulerPaint();
     R.pushed = false;
@@ -1307,6 +1359,8 @@
     if (k === 'r' || k === 'R') { rulerCycle(); return; }
     if (k === 'n' || k === 'N') { chapterStep(1); return; }
     if (k === 'p' || k === 'P') { chapterStep(-1); return; }
+    if (k === '[' || k === ']') { rulerThick(k === ']' ? 6 : -6); return; }
+    if (settings.ruler !== 'off' && (k === 'ArrowDown' || k === 'ArrowUp')) { ev.preventDefault(); rulerStep(k === 'ArrowDown' ? 1 : -1, ev.shiftKey); return; }
     if (settings.mode === 'strip') {
       if (k === 'ArrowDown' || k === 'PageDown' || k === ' ') { ev.preventDefault(); stripScroll(1); }
       else if (k === 'ArrowUp' || k === 'PageUp') { ev.preventDefault(); stripScroll(-1); }

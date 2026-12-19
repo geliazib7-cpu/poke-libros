@@ -1,7 +1,7 @@
 {
   "name": "poke-libros",
   "productName": "Poké Libros",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Poké Libros: lector de libros PDF para Windows",
   "main": "main.js",
   "author": "Eliazib Garfias",
