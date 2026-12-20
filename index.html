@@ -45,6 +45,7 @@
     <button id="btn-close" class="icon" aria-label="Cerrar">←</button>
     <div class="title" id="reader-title"></div>
     <span id="page-info" class="page-info"></span>
+    <button id="btn-tts" class="icon" aria-label="Leer en voz alta" title="Leer en voz alta (V)">🔊</button>
     <button id="btn-ruler" class="icon on" aria-label="Regla de lectura" title="Regla de lectura (R)">▭</button>
     <button id="btn-zout" class="icon" aria-label="Alejar" title="Alejar (-)">−</button>
     <button id="btn-zreset" class="icon zlabel" aria-label="Zoom normal" title="Zoom normal (0)">100%</button>
@@ -112,6 +113,26 @@
       <div class="seg" data-key="awake">
         <button type="button" data-val="1">Sí</button>
         <button type="button" data-val="0">No</button>
+      </div>
+    </div>
+    <div class="row">
+      <span>Voz para leer</span>
+      <select id="set-voice"><option value="">Automática (español)</option></select>
+    </div>
+    <div class="row">
+      <span>Velocidad de la voz</span>
+      <div class="seg" data-key="ttsRate">
+        <button type="button" data-val="0.8">Lenta</button>
+        <button type="button" data-val="1">Normal</button>
+        <button type="button" data-val="1.25">Rápida</button>
+        <button type="button" data-val="1.5">Muy rápida</button>
+      </div>
+    </div>
+    <div class="row">
+      <span>Grosor de la franja</span>
+      <div class="seg" data-key="rulerAuto">
+        <button type="button" data-val="auto">Automático</button>
+        <button type="button" data-val="fixed">Fijo ([ ])</button>
       </div>
     </div>
     <div class="row"><span id="app-version" class="hint">Poké Libros</span></div>

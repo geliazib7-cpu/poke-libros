@@ -125,7 +125,7 @@
   const lastRead = readJSON('lcbz-last', {});         // { idCarpeta: idLibro }
   const lastT = readJSON('lcbz-lastt', {});           // { idCarpeta: momento }
   const settings = Object.assign(
-    { rtl: false, fit: 'width', mode: 'page', theme: 'dark', bright: 100, awake: true, ruler: 'band', rulerH: 40 },
+    { rtl: false, fit: 'width', mode: 'page', theme: 'dark', bright: 100, awake: true, ruler: 'band', rulerH: 40, rulerAuto: 'auto', ttsRate: '1', ttsVoice: '' },
     readJSON('lcbz-settings', {})
   );
   const persistProgress = () => { writeJSON('lcbz-progress', progress); writeJSON('lcbz-ptime', ptime); };
@@ -818,13 +818,52 @@
   const rulerEl = $('#ruler');
   const rulerPos = readJSON('lcbz-ruler', {});          // { idLibro: { i: página, f: fracción de alto } }
   const RL = { y: null, timer: 0 };
+  // Renglones reales de la página (posición y tamaño de letra), para que la franja se ajuste a cada renglón
+  const LINES = new Map();
+  async function pageLines(entry) {
+    const key = `${entry.pdf.fingerprints ? entry.pdf.fingerprints[0] : R.id}#${entry.n}`;
+    if (LINES.has(key)) return LINES.get(key);
+    const page = await entry.pdf.getPage(entry.n);
+    const H = page.view[3] - page.view[1];
+    const tc = await page.getTextContent();
+    const its = [];
+    for (const it of tc.items) {
+      if (!it.str || !it.str.trim() || !it.transform) continue;
+      const hh = it.height || Math.abs(it.transform[3]) || 10;
+      its.push({ f: 1 - (it.transform[5] + hh * 0.35 - page.view[1]) / H, hf: hh / H });
+    }
+    page.cleanup();
+    its.sort((a, b) => a.f - b.f);
+    const lines = [];
+    for (const it of its) {
+      const l = lines[lines.length - 1];
+      if (l && Math.abs(it.f - l.f) < Math.max(l.hf, it.hf) * 0.6) { l.n++; l.f += (it.f - l.f) / l.n; l.hf = Math.max(l.hf, it.hf); }
+      else lines.push({ f: it.f, hf: it.hf, n: 1 });
+    }
+    if (LINES.size > 12) LINES.delete(LINES.keys().next().value);
+    LINES.set(key, lines);
+    return lines;
+  }
+  // Grosor de la franja: automático (según el tamaño de letra del renglón) o fijo
+  function rulerThick_() {
+    if (settings.rulerAuto !== 'fixed' && RL.lh) return Math.round(Math.max(18, Math.min(120, RL.lh * 1.7)));
+    return settings.rulerH || 40;
+  }
+  function rulerNearLine(y) {
+    if (settings.mode === 'strip' || !R.lines || !R.lines.length) return null;
+    const r = els.img.getBoundingClientRect(); if (!r.height) return null;
+    const f = (y - r.top) / r.height;
+    let best = null, d = 1;
+    for (const l of R.lines) { const dd = Math.abs(l.f - f); if (dd < d) { d = dd; best = l; } }
+    return best && d < Math.max(best.hf * 1.6, 0.006) ? { line: best, px: best.hf * r.height, y: r.top + best.f * r.height } : null;
+  }
   function rulerPaint() {
     const mode = settings.ruler;
     if (!R.open || mode === 'off' || RL.y === null) { rulerEl.hidden = true; return; }
     rulerEl.hidden = false;
     rulerEl.dataset.mode = mode;
-    rulerEl.style.height = `${settings.rulerH || 40}px`;
-    const h = settings.rulerH || 40;
+    const h = rulerThick_();
+    rulerEl.style.height = `${h}px`;
     rulerEl.style.top = `${Math.round(RL.y - h / 2)}px`;
   }
   function rulerAnchor() {
@@ -858,6 +897,7 @@
     const bars = !els.reader.classList.contains('hide-bars');
     if (bars && (ev.clientY < 70 || ev.clientY > window.innerHeight - 56)) { clearTimeout(RL.timer); return; } // sobre las barras: no mover ni guardar
     RL.y = ev.clientY;
+    const nl = rulerNearLine(ev.clientY); if (nl) RL.lh = nl.px;
     rulerPaint();
     rulerSaveSoon();
   }
@@ -890,31 +930,39 @@
     if (!R.open || settings.ruler === 'off') return;
     const st = els.stage, sr = st.getBoundingClientRect();
     if (RL.y === null) RL.y = sr.top + st.clientHeight * 0.3;
-    const h = settings.rulerH || 40;
-    const step = fine ? 10 : Math.round(h * 0.9);
-    const lowT = sr.top + st.clientHeight * 0.72, highT = sr.top + st.clientHeight * 0.28;
     const strip = settings.mode === 'strip';
-    let y = RL.y + dir * step;
+    const ir = els.img.getBoundingClientRect();
+    const h = rulerThick_();
+    const lowT = sr.top + st.clientHeight * 0.72, highT = sr.top + st.clientHeight * 0.28;
+    let y, snapped = false;
+    if (!strip && !fine && R.lines && R.lines.length && ir.height) {
+      // saltar al renglón siguiente / anterior de verdad
+      const cur = (RL.y - ir.top) / ir.height, eps = 0.0035;
+      const ln = dir > 0 ? R.lines.find((l) => l.f > cur + eps) : [...R.lines].reverse().find((l) => l.f < cur - eps);
+      if (ln) { y = ir.top + ln.f * ir.height; RL.lh = ln.hf * ir.height; snapped = true; }
+      else {
+        // no hay más renglones en esta página: pasar a la otra
+        if (dir > 0 && R.i < R.entries.length - 1) { RL.land = 'top'; go(1); return; }
+        if (dir < 0 && R.i > 0) { RL.land = 'bottom'; go(-1); return; }
+        return;
+      }
+    } else {
+      y = RL.y + dir * (fine ? 10 : Math.round(h * 0.9));
+    }
     if (dir > 0 && y > lowT) {
       const need = y - lowT, before = st.scrollTop;
       st.scrollTop = before + need;
       const done = st.scrollTop - before;
-      if (done < need - 0.5) {
-        if (!strip) {
-          const r = els.img.getBoundingClientRect();
-          if (RL.y >= r.bottom - h * 0.6 && R.i < R.entries.length - 1) { RL.land = 'top'; go(1); return; }
-        }
+      if (done < need - 0.5 && !snapped) {
+        if (!strip && RL.y >= ir.bottom - h * 0.6 && R.i < R.entries.length - 1) { RL.land = 'top'; go(1); return; }
         y = Math.min(y - done, sr.bottom - 6);
       } else { y -= done; }
     } else if (dir < 0 && y < highT) {
       const need = highT - y, before = st.scrollTop;
       st.scrollTop = before - need;
       const done = before - st.scrollTop;
-      if (done < need - 0.5) {
-        if (!strip) {
-          const r = els.img.getBoundingClientRect();
-          if (RL.y <= r.top + h * 0.6 && R.i > 0) { RL.land = 'bottom'; go(-1); return; }
-        }
+      if (done < need - 0.5 && !snapped) {
+        if (!strip && RL.y <= ir.top + h * 0.6 && R.i > 0) { RL.land = 'bottom'; go(-1); return; }
         y = Math.max(y + done, sr.top + 6);
       } else { y += done; }
     }
@@ -923,10 +971,11 @@
     rulerSaveSoon();
   }
   function rulerThick(d) {
-    settings.rulerH = Math.max(18, Math.min(120, (settings.rulerH || 40) + d));
+    settings.rulerH = Math.max(18, Math.min(120, rulerThick_() + d));
+    settings.rulerAuto = 'fixed';
     saveSettings();
     rulerPaint();
-    toast(`Grosor de la franja: ${settings.rulerH} px`);
+    toast(`Grosor fijo de la franja: ${settings.rulerH} px`);
   }
   function rulerCycle() {
     const order = ['band', 'focus', 'off'];
@@ -999,6 +1048,9 @@
     i = Math.max(0, Math.min(R.entries.length - 1, i));
     R.i = i;
     const token = ++R.token;
+    R.lines = null;
+    pageLines(R.entries[i]).then((l) => { if (token === R.token) { R.lines = l; if (RL.y !== null) { const nl = rulerNearLine(RL.y); if (nl) { RL.lh = nl.px; rulerPaint(); } } } }).catch(() => {});
+    ttsPageChanged();
     setPageUI(i);
     saveProgress(R.id, i);
     setLastRead(R.meta.folderId, R.id);
@@ -1012,8 +1064,16 @@
           const sr = els.stage.getBoundingClientRect();
           if (RL.land === 'bottom') { els.stage.scrollTop = els.stage.scrollHeight; RL.y = sr.bottom - Math.max(60, els.stage.clientHeight * 0.18); }
           else { RL.y = sr.top + Math.max(50, els.stage.clientHeight * 0.14); }
-          RL.land = null;
+          const landing = RL.land; RL.land = null;
           rulerPaint(); rulerSaveSoon();
+          pageLines(R.entries[i]).then((l) => {
+            if (token !== R.token || !l.length) return;
+            const ln = landing === 'bottom' ? l[l.length - 1] : l[0];
+            const r = els.img.getBoundingClientRect();
+            RL.lh = ln.hf * r.height; RL.y = r.top + ln.f * r.height;
+            if (landing === 'bottom') { const st = els.stage, sr = st.getBoundingClientRect(); if (RL.y > sr.bottom - 40) { st.scrollTop += RL.y - (sr.top + sr.height * 0.6); RL.y = els.img.getBoundingClientRect().top + ln.f * r.height; } }
+            rulerPaint(); rulerSaveSoon();
+          }).catch(() => {});
         } else if (R.pendingRuler && R.pendingRuler.i === i) { const a = R.pendingRuler; R.pendingRuler = null; rulerRestore(a); } else { rulerPaint(); }
       };
       els.img.src = url;
@@ -1231,6 +1291,7 @@
   function closeReader() {
     if (!R.open) return;
     R.open = false;
+    if (typeof ttsStop === 'function') ttsStop(true);
     clearTimeout(RL.timer);
     RL.y = null;
     rulerPaint();
@@ -1368,6 +1429,7 @@ document.addEventListener('keydown', (ev) => {
     if (k === 'r' || k === 'R') { rulerCycle(); return; }
     if (k === 'n' || k === 'N') { chapterStep(1); return; }
     if (k === 'p' || k === 'P') { chapterStep(-1); return; }
+    if (k === 'v' || k === 'V') { ttsToggle(); return; }
     if (k === '[' || k === ']') { rulerThick(k === ']' ? 6 : -6); return; }
     if (settings.ruler !== 'off' && (k === 'ArrowDown' || k === 'ArrowUp')) { ev.preventDefault(); rulerStep(k === 'ArrowDown' ? 1 : -1, ev.shiftKey); return; }
     if (settings.mode === 'strip') {
@@ -1403,6 +1465,136 @@ document.addEventListener('keydown', (ev) => {
   });
   els.slider.addEventListener('input', () => { els.info.textContent = `${els.slider.value} / ${R.entries.length}`; });
 
+
+  /* ---------------- Leer en voz alta (voz de Windows, sin internet) ---------------- */
+  const TTS = { on: false, run: 0, auto: false, voices: [], cache: new Map() };
+  const synth = window.speechSynthesis;
+  function ttsLoadVoices() {
+    if (!synth) return;
+    TTS.voices = synth.getVoices().filter((v) => /^es/i.test(v.lang));
+    const sel = $('#set-voice');
+    if (!sel) return;
+    sel.innerHTML = '';
+    const auto = document.createElement('option'); auto.value = ''; auto.textContent = 'Automática (español)'; sel.appendChild(auto);
+    TTS.voices.forEach((v) => { const o = document.createElement('option'); o.value = v.name; o.textContent = `${v.name} (${v.lang})`; sel.appendChild(o); });
+    sel.value = settings.ttsVoice || '';
+  }
+  if (synth) { ttsLoadVoices(); synth.addEventListener('voiceschanged', ttsLoadVoices); }
+  // Texto de una página con la altura (fracción 0-1) de cada pedazo, para llevar la franja
+  async function ttsPageData(entry) {
+    const key = `${R.id}#${entry.n}`;
+    if (TTS.cache.has(key)) return TTS.cache.get(key);
+    const page = await entry.pdf.getPage(entry.n);
+    const H = page.view[3] - page.view[1];
+    const tc = await page.getTextContent();
+    let text = ''; const marks = [];
+    for (const it of tc.items) {
+      if (!it.str && !it.hasEOL) continue;
+      const y = it.transform ? it.transform[5] : 0;
+      const hh = it.height || Math.abs(it.transform ? it.transform[3] : 10) || 10;
+      marks.push({ at: text.length, f: Math.max(0, Math.min(1, 1 - (y + hh * 0.3 - page.view[1]) / H)) });
+      text += it.str + (it.hasEOL ? '\n' : ' ');
+    }
+    page.cleanup();
+    text = text.replace(/-\n(?=[a-záéíóúüñ])/g, '').replace(/[ \t]+/g, ' ');
+    const data = { text, marks };
+    if (TTS.cache.size > 6) TTS.cache.delete(TTS.cache.keys().next().value);
+    TTS.cache.set(key, data);
+    return data;
+  }
+  function ttsChunks(text) {
+    // trozos de ~ una o dos frases: la voz de Windows se corta con textos muy largos
+    const out = []; const re = /[^.!?¿¡\n]*[.!?\n]+|[^.!?\n]+$/g; let m, cur = '', curAt = 0;
+    while ((m = re.exec(text))) {
+      if (!cur) curAt = m.index;
+      cur += m[0];
+      if (cur.length >= 140) { out.push({ at: curAt, t: cur }); cur = ''; }
+    }
+    if (cur.trim()) out.push({ at: curAt, t: cur });
+    return out.filter((c) => /[\p{L}\p{N}]/u.test(c.t));
+  }
+  function ttsMoveRuler(f) {
+    if (settings.ruler === 'off' || settings.mode === 'strip' || !R.open) return;
+    const r = els.img.getBoundingClientRect(); if (!r.height) return;
+    const st = els.stage, sr = st.getBoundingClientRect();
+    let y = r.top + f * r.height;
+    if (y < sr.top + 50 || y > sr.bottom - 50) {
+      st.scrollTop += y - (sr.top + sr.height * 0.4);
+      const r2 = els.img.getBoundingClientRect(); y = r2.top + f * r2.height;
+    }
+    RL.y = y; rulerPaint();
+  }
+  function ttsUI() {
+    const b = $('#btn-tts'); if (b) { b.classList.toggle('on', TTS.on); b.textContent = TTS.on ? '⏹' : '🔊'; }
+  }
+  function ttsStop(silent) {
+    TTS.on = false; TTS.run++; TTS.auto = false;
+    try { synth && synth.cancel(); } catch (e) { /* nada */ }
+    ttsUI();
+    if (!silent) toast('Lectura en voz alta detenida');
+  }
+  function ttsSpeak(text, onBoundary) {
+    return new Promise((resolve) => {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'es-MX';
+      const v = TTS.voices.find((x) => x.name === settings.ttsVoice) || TTS.voices.find((x) => /es-MX/i.test(x.lang)) || TTS.voices[0];
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.rate = Number(settings.ttsRate) || 1;
+      u.onboundary = (e) => { if (onBoundary) onBoundary(e.charIndex || 0); };
+      u.onend = () => resolve(true);
+      u.onerror = (e) => resolve(e && (e.error === 'canceled' || e.error === 'interrupted') ? false : true);
+      TTS.u = u; // evita que lo recolecte el sistema a media lectura
+      synth.speak(u);
+    });
+  }
+  async function ttsRead() {
+    const run = ++TTS.run; let empty = 0;
+    while (TTS.on && run === TTS.run && R.open) {
+      const i = R.i, id = R.id;
+      const d = await ttsPageData(R.entries[i]).catch(() => ({ text: '', marks: [] }));
+      if (run !== TTS.run) return;
+      const chunks = ttsChunks(d.text);
+      if (!chunks.length) {
+        if (++empty >= 3) { toast('Estas páginas no tienen texto que leer (¿es un escaneo?)'); ttsStop(true); return; }
+      } else {
+        empty = 0;
+        for (const c of chunks) {
+          if (run !== TTS.run) return;
+          const lineAt = (idx) => { let f = null; for (const m of d.marks) { if (m.at <= idx) f = m.f; else break; } return f; };
+          const f0 = lineAt(c.at); if (f0 !== null) ttsMoveRuler(f0);
+          const ok = await ttsSpeak(c.t.replace(/\s+/g, ' '), (ci) => { const f = lineAt(c.at + ci); if (f !== null) ttsMoveRuler(f); });
+          if (!ok || run !== TTS.run) return;
+        }
+      }
+      // siguiente página (o siguiente libro)
+      if (!TTS.on || run !== TTS.run) return;
+      const idx = R.siblings.findIndex((b) => b.id === R.id);
+      if (R.i >= R.entries.length - 1 && !R.siblings[idx + 1]) { toast('Fin de la lectura'); ttsStop(true); return; }
+      TTS.auto = true; go(1);
+      for (let t = 0; t < 80 && ((R.i === i && R.id === id) || !els.loading.hidden); t++) await new Promise((r) => setTimeout(r, 100));
+      TTS.auto = false;
+      if (R.i === i && R.id === id) { ttsStop(true); return; }
+    }
+  }
+  function ttsToggle() {
+    if (!synth) { toast('Este equipo no tiene voz para leer'); return; }
+    if (!R.open) return;
+    if (TTS.on) { ttsStop(); return; }
+    if (!synth.getVoices().length) ttsLoadVoices();
+    TTS.on = true; ttsUI();
+    toast('Leyendo en voz alta (V para parar)');
+    ttsRead();
+  }
+  // Si cambias de página a mano mientras lee, empieza desde la nueva página
+  function ttsPageChanged() {
+    if (!TTS.on || TTS.auto) return;
+    try { synth.cancel(); } catch (e) { /* nada */ }
+    TTS.run++; setTimeout(() => { if (TTS.on) ttsRead(); }, 250);
+  }
+  $('#btn-tts').addEventListener('click', (ev) => { ev.stopPropagation(); ttsToggle(); });
+  $('#set-voice').addEventListener('change', (ev) => { settings.ttsVoice = ev.target.value; saveSettings(); });
+  window.addEventListener('beforeunload', () => { try { synth && synth.cancel(); } catch (e) { /* nada */ } });
+
   /* ---------------- Configuración ---------------- */
   function syncSheet() {
     sheet.dataset.mode = settings.mode;
@@ -1431,6 +1623,7 @@ document.addEventListener('keydown', (ev) => {
     syncSheet();
     if (key === 'mode' && val !== prev) switchMode();
     if (key === 'awake') updateWake();
+    if (key === 'rulerAuto') rulerPaint();
     if (key === 'fit' && R.open) els.stage.scrollTo(0, 0);
   });
   $('#set-bright').addEventListener('input', (ev) => {

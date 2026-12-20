@@ -277,3 +277,6 @@ button.btn { font-family: inherit; }
 
 /* Libros: sin cuenta ni sincronización por ahora */
 #acct-row, #login-hint { display: none !important; }
+
+#set-voice { background: var(--card, #1b1f33); color: inherit; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; padding: 6px 8px; max-width: 55%; font: inherit; }
+#btn-tts.on { color: #ffd54a; }
