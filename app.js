@@ -853,6 +853,8 @@
   }
   function rulerPointer(ev) {
     if (!R.open || settings.ruler === 'off' || !sheet.hidden) return;
+    if (ev.getModifierState && ev.getModifierState('CapsLock')) { RL.lock = true; return; } // Bloq Mayús = franja bloqueada, solo se mueve con las flechas
+    RL.lock = false;
     const bars = !els.reader.classList.contains('hide-bars');
     if (bars && (ev.clientY < 70 || ev.clientY > window.innerHeight - 56)) { clearTimeout(RL.timer); return; } // sobre las barras: no mover ni guardar
     RL.y = ev.clientY;
@@ -879,6 +881,11 @@
     if (settings.mode === 'strip') { setTimeout(place, 350); setTimeout(place, 900); }
   }
   // Mover la franja con las flechas ↑ ↓ (Shift = paso fino). Al llegar al borde, la página se desplaza o pasa a la siguiente.
+  function rulerLockInfo(ev) {
+    if (!R.open || settings.ruler === 'off' || !ev.getModifierState) return;
+    const on = ev.getModifierState('CapsLock');
+    if (on !== !!RL.lock) { RL.lock = on; clearTimeout(RL.timer); if (on) rulerSaveSoon(); toast(on ? 'Franja bloqueada: muévela con ↑ ↓' : 'Franja libre: sigue al ratón'); }
+  }
   function rulerStep(dir, fine) {
     if (!R.open || settings.ruler === 'off') return;
     const st = els.stage, sr = st.getBoundingClientRect();
@@ -1342,7 +1349,9 @@
     }
   }, { passive: true });
 
-  document.addEventListener('keydown', (ev) => {
+  document.addEventListener('keyup', (ev) => { if (ev.key === 'CapsLock') rulerLockInfo(ev); });
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'CapsLock') rulerLockInfo(ev);
     const k = ev.key;
     const tg = ev.target && ev.target.tagName;
     if ((tg === 'INPUT' || tg === 'TEXTAREA') && k !== 'Escape') return;
